@@ -66,4 +66,4 @@ test/linux/shell:	## Drop into an interactive shell in the clean Linux test cont
 lint:	## shellcheck installer / run_onchange(.sh & .sh.tmpl)/ helper scripts
 	shellcheck -x install.sh installer/*.sh installer/chezmoi-steps/*.sh installer/lib/*.sh \
 		test/*.sh home/.chezmoiscripts/*.sh home/.chezmoiscripts/*.sh.tmpl \
-		home/bin/executable_chezmoi-ls-scripts
+		home/bin/executable_chezmoi-ls-scripts home/bin/executable_clip2png

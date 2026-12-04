@@ -1,0 +1,67 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    echo 'Usage: clip2png OUTPUT.png'
+}
+
+if [ "$#" -eq 1 ] && [ "$1" = "--help" ]; then
+    usage
+    exit 0
+fi
+if [ "$#" -ne 1 ]; then
+    usage >&2
+    exit 2
+fi
+case $1 in
+    /*) output=$1 ;;
+    *) output=./$1 ;;
+esac
+case $output in
+    *.png) ;;
+    *) echo 'Expected an output path ending in .png' >&2; exit 2 ;;
+esac
+if [ -e "$output" ] || [ -L "$output" ]; then
+    echo "Output already exists: $output" >&2
+    exit 1
+fi
+
+tmp=$(mktemp "${output}.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+case $(uname -s) in
+    Darwin)
+        /usr/bin/osascript -l JavaScript - "$tmp" <<'JXA'
+ObjC.import('AppKit')
+function run(argv) {
+    const board = $.NSPasteboard.generalPasteboard
+    let png = board.dataForType($.NSPasteboardTypePNG)
+    if (!png.js) {
+        const image = $.NSImage.alloc.initWithPasteboard(board)
+        if (!image.js) throw Error('Clipboard contains no image')
+        const bitmap = $.NSBitmapImageRep.imageRepWithData(image.TIFFRepresentation)
+        png = bitmap.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}))
+    }
+    if (!png.writeToFileAtomically($(argv[0]), false)) throw Error('Could not write PNG')
+}
+JXA
+        ;;
+    Linux)
+        if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-paste >/dev/null; then
+            wl-paste --no-newline --type image/png > "$tmp"
+        elif [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null; then
+            xclip -selection clipboard -target image/png -out > "$tmp"
+        else
+            echo 'A Wayland session with wl-paste or an X11 session with xclip is required' >&2
+            exit 1
+        fi
+        ;;
+    *) echo 'Unsupported operating system' >&2; exit 1 ;;
+esac
+
+if [ "$(od -An -tx1 -N8 "$tmp" | tr -d '[:space:]')" != 89504e470d0a1a0a ]; then
+    echo 'Clipboard did not provide PNG data' >&2
+    exit 1
+fi
+ln "$tmp" "$output"
